@@ -1,0 +1,148 @@
+<resources>
+    <string name="app_name">GlideCursor</string>
+    <string name="accessibility_service_label">GlideCursor Touch Control</string>
+    <string name="accessibility_service_description">Displays an always-on laptop-style mouse cursor and performs tap, long-press, drag, and scroll gestures strictly where you point. GlideCursor does not read screen text, passwords, or personal data.</string>
+
+    <!-- Navigation -->
+    <string name="nav_home">Control</string>
+    <string name="nav_customize">Customize</string>
+    <string name="nav_test_pad">Test Pad</string>
+    <string name="nav_permissions">Permissions</string>
+
+    <!-- Header & Status -->
+    <string name="status_active">ACTIVE</string>
+    <string name="status_paused">PAUSED</string>
+    <string name="status_off">OFF</string>
+    <string name="hero_title_on">Cursor is live over all apps</string>
+    <string name="hero_title_off">Laptop cursor for your screen</string>
+    <string name="hero_subtitle_on">Stays active until you turn it off or restart your phone.</string>
+    <string name="hero_subtitle_off">Swipe smoothly like a laptop trackpad with the arrow hovering above your finger.</string>
+    <string name="btn_turn_on">Turn Cursor On</string>
+    <string name="btn_turn_off">Turn Off</string>
+    <string name="btn_collapse_pad">Minimize Pad</string>
+    <string name="btn_expand_pad">Show Pad</string>
+    <string name="btn_center_arrow">Center Arrow</string>
+
+    <!-- Modes -->
+    <string name="section_control_mode">Glide Mode</string>
+    <string name="mode_offset_glide_title">Finger Offset</string>
+    <string name="mode_offset_glide_desc">Arrow stays above your finger as you swipe across the pad</string>
+    <string name="mode_laptop_trackpad_title">Trackpad</string>
+    <string name="mode_laptop_trackpad_desc">True laptop physics — arrow parks where you lift</string>
+    <string name="mode_edge_handle_title">Edge Tab</string>
+    <string name="mode_edge_handle_desc">Slim side trigger — pull out to move arrow one-handed</string>
+
+    <!-- Quick Sliders & Customization -->
+    <string name="section_quick_tuning">Essential Adjustments</string>
+    <string name="section_live_preview">Live Offset Preview</string>
+    <string name="preview_drag_hint">Drag your finger inside this box to feel the arrow height</string>
+    <string name="section_cursor_style">Cursor Style</string>
+    <string name="section_pointer_geometry">Arrow Size &amp; Finger Gap</string>
+    <string name="section_trackpad_settings">Floating Trackpad</string>
+    <string name="section_persistence_behavior">Always-On Behavior</string>
+
+    <string name="label_cursor_size">Arrow Size</string>
+    <string name="label_vertical_offset">Height Above Finger</string>
+    <string name="label_vertical_offset_hint">Keeps the laptop arrow clearly above your fingertip</string>
+    <string name="label_horizontal_offset">Left / Right Shift</string>
+    <string name="label_horizontal_offset_hint">Fine-tune for left or right thumb reach</string>
+    <string name="label_cursor_speed">Glide Speed</string>
+    <string name="label_acceleration">Laptop Acceleration</string>
+    <string name="label_acceleration_desc">Slow drag for precision, quick flick for long reach</string>
+    <string name="label_guide_line">Finger Guide Line</string>
+    <string name="label_guide_line_desc">Subtle dashed connector between fingertip and arrow</string>
+    <string name="label_click_ripple">Click Ripple Effect</string>
+    <string name="label_click_ripple_desc">Animated ring whenever the cursor taps</string>
+    <string name="label_haptic_feedback">Haptic Click</string>
+    <string name="label_haptic_feedback_desc">Light vibration when tapping or holding</string>
+    <string name="label_pad_size">Trackpad Size</string>
+    <string name="label_pad_opacity">Trackpad Opacity</string>
+    <string name="label_scroll_strip">Side Scroll Slider</string>
+    <string name="label_scroll_strip_desc">Drag the right edge of the pad to scroll up &amp; down</string>
+    <string name="label_action_bar">Quick Action Buttons</string>
+    <string name="label_action_bar_desc">Click, Hold, Scroll, Back &amp; Hide buttons on pad</string>
+    <string name="label_always_visible">Keep Arrow Always On</string>
+    <string name="label_always_visible_desc">Never auto-hide — stays on screen until turned off</string>
+    <string name="label_lock_pad">Lock Trackpad Position</string>
+    <string name="label_lock_pad_desc">Prevent accidentally dragging the pad frame</string>
+    <string name="label_edge_side">Edge Tab Side</string>
+    <string name="side_left">Left</string>
+    <string name="side_right">Right</string>
+    <string name="btn_reset_defaults">Reset to Defaults</string>
+
+    <!-- Cursor Styles -->
+    <string name="style_classic_white">Classic</string>
+    <string name="style_obsidian_dark">Mac Dark</string>
+    <string name="style_vibrant_cobalt">Cobalt</string>
+    <string name="style_neon_emerald">Emerald</string>
+    <string name="style_precision_cross">Precision</string>
+    <string name="style_amber_glow">Amber</string>
+
+    <!-- Permission Setup Wizard -->
+    <string name="setup_title">Quick Permission Setup</string>
+    <string name="setup_subtitle">Grant these once so your laptop arrow stays smoothly active over every app until you switch it off.</string>
+    <string name="setup_progress_format">%1$d of %2$d required ready</string>
+    <string name="setup_all_ready">All permissions granted — ready to glide!</string>
+    <string name="setup_banner_ready_title">All system permissions active</string>
+    <string name="setup_banner_ready_desc">Works over all apps with live click &amp; scroll support</string>
+    <string name="setup_banner_needed_title">Setup needed (%1$d/%2$d granted)</string>
+    <string name="setup_banner_needed_desc">Tap to enable overlay &amp; click permissions</string>
+
+    <string name="perm_overlay_title">Display Over Other Apps</string>
+    <string name="perm_overlay_desc">Lets the laptop arrow and floating trackpad appear on top of every app you open.</string>
+    <string name="perm_accessibility_title">Accessibility Click Control</string>
+    <string name="perm_accessibility_desc">Lets the arrow tap, hold, drag, and scroll on any screen, and keeps it above system bars.</string>
+    <string name="perm_notification_title">Always-On Notification</string>
+    <string name="perm_notification_desc">Keeps GlideCursor running continuously with quick Pause and Turn Off controls.</string>
+    <string name="perm_battery_title">Unrestricted Battery (Recommended)</string>
+    <string name="perm_battery_desc">Stops your phone from pausing the arrow in the background during long sessions.</string>
+
+    <string name="perm_badge_required">Required</string>
+    <string name="perm_badge_recommended">Recommended</string>
+    <string name="perm_badge_granted">Granted</string>
+    <string name="btn_grant">Allow</string>
+    <string name="btn_open_settings">Settings</string>
+    <string name="btn_start_cursor_now">Start Cursor &amp; Continue</string>
+    <string name="btn_continue_dashboard">Continue to Dashboard</string>
+    <string name="btn_try_demo_first">Try In-App Trackpad First</string>
+
+    <!-- Accessibility Prominent Disclosure -->
+    <string name="disclosure_title">Accessibility Permission Notice</string>
+    <string name="disclosure_body">GlideCursor uses Android\'s Accessibility Service API strictly to:\n\n• Draw the floating mouse cursor reliably over apps and system UI.\n• Perform tap, long-press, drag, and scroll gestures at the arrow tip when you touch the trackpad.\n• Trigger Back navigation when you tap the optional Back button.\n\nGlideCursor NEVER reads screen content, passwords, messages, or collects any personal data.</string>
+    <string name="disclosure_accept">Open Accessibility Settings</string>
+    <string name="disclosure_cancel">Not Now</string>
+
+    <!-- Test Pad -->
+    <string name="testpad_title">Interactive Trackpad Lab</string>
+    <string name="testpad_subtitle">Swipe below like a laptop slider — tap to click targets above</string>
+    <string name="testpad_hits_format">Hits: %1$d</string>
+    <string name="testpad_reset">Reset</string>
+    <string name="testpad_last_action_idle">Slide finger on pad below</string>
+    <string name="testpad_pad_label">LAPTOP GLIDE SURFACE · TAP TO CLICK</string>
+
+    <!-- Notification -->
+    <string name="notif_channel_name">Active Cursor Service</string>
+    <string name="notif_channel_desc">Keeps the floating mouse cursor running continuously over all apps</string>
+    <string name="notif_title_active">GlideCursor is active</string>
+    <string name="notif_text_active">Floating over all apps · Tap to adjust size &amp; finger height</string>
+    <string name="notif_title_paused">GlideCursor pad minimized</string>
+    <string name="notif_text_paused">Arrow on standby · Tap Show Pad or Turn Off</string>
+    <string name="notif_action_toggle_pad">Toggle Pad</string>
+    <string name="notif_action_turn_off">Turn Off</string>
+
+    <!-- Overlay Hints -->
+    <string name="accessibility_missing_toast">Enable GlideCursor Accessibility to click inside other apps</string>
+    <string name="overlay_missing_toast">Allow Display Over Other Apps to show the cursor</string>
+
+    <!-- Theme & Quick Guide -->
+    <string name="cd_app_logo">GlideCursor icon</string>
+    <string name="cd_hero_bg">Trackpad surface artwork</string>
+    <string name="cd_setup_art">Elevated cursor illustration</string>
+    <string name="cd_permissions_button">Open permission setup</string>
+    <string name="cd_theme_toggle">Toggle dark or light theme</string>
+    <string name="quick_guide_title">How Laptop Glide Works</string>
+    <string name="quick_guide_step_1">1. Slide your finger inside the frosted floating pad — the arrow floats right above your finger.</string>
+    <string name="quick_guide_step_2">2. Single-tap the pad to click at the arrow tip. Long-press to hold or right-click menus.</string>
+    <string name="quick_guide_step_3">3. Drag the right glowing edge strip on the pad to smoothly scroll any page up or down.</string>
+    <string name="quick_guide_step_4">4. Double-tap the top drag pill (or tap the eye icon) to collapse into a slim side tab.</string>
+</resources>

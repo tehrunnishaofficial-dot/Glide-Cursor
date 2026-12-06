@@ -1,0 +1,6 @@
+{
+  "name": "GlideCursor",
+  "description": "Always-on laptop-style mouse cursor and floating trackpad overlay for Android with adjustable arrow size and vertical finger offset.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
