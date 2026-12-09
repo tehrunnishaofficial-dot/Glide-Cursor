@@ -30,15 +30,18 @@ import androidx.compose.material.icons.filled.CenterFocusStrong
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.DarkMode
 import androidx.compose.material.icons.filled.Dock
+import androidx.compose.material.icons.filled.Fullscreen
 import androidx.compose.material.icons.filled.Height
 import androidx.compose.material.icons.filled.HelpOutline
 import androidx.compose.material.icons.filled.LaptopMac
 import androidx.compose.material.icons.filled.LightMode
 import androidx.compose.material.icons.filled.Mouse
+import androidx.compose.material.icons.filled.Pause
+import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.PowerSettingsNew
 import androidx.compose.material.icons.filled.Shield
 import androidx.compose.material.icons.filled.Speed
-import androidx.compose.material.icons.filled.SwipeUp
+import androidx.compose.material.icons.filled.TouchApp
 import androidx.compose.material.icons.filled.Tune
 import androidx.compose.material.icons.filled.Visibility
 import androidx.compose.material.icons.filled.VisibilityOff
@@ -211,19 +214,19 @@ fun HomeDashboardScreen(
                     horizontalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
                     ModeCard(
-                        title = stringResource(R.string.mode_offset_glide_title),
-                        icon = Icons.Default.SwipeUp,
-                        selected = settings.mode == CursorMode.OFFSET_GLIDE,
-                        testTag = "mode_offset_glide",
-                        onClick = { onSelectMode(CursorMode.OFFSET_GLIDE) },
+                        title = stringResource(R.string.mode_full_screen_title),
+                        icon = Icons.Default.Fullscreen,
+                        selected = settings.mode == CursorMode.FULL_SCREEN,
+                        testTag = "mode_full_screen",
+                        onClick = { onSelectMode(CursorMode.FULL_SCREEN) },
                         modifier = Modifier.weight(1f)
                     )
                     ModeCard(
-                        title = stringResource(R.string.mode_laptop_trackpad_title),
+                        title = stringResource(R.string.mode_floating_pad_title),
                         icon = Icons.Default.LaptopMac,
-                        selected = settings.mode == CursorMode.LAPTOP_TRACKPAD,
-                        testTag = "mode_laptop_trackpad",
-                        onClick = { onSelectMode(CursorMode.LAPTOP_TRACKPAD) },
+                        selected = settings.mode == CursorMode.FLOATING_PAD,
+                        testTag = "mode_floating_pad",
+                        onClick = { onSelectMode(CursorMode.FLOATING_PAD) },
                         modifier = Modifier.weight(1f)
                     )
                     ModeCard(
@@ -237,14 +240,25 @@ fun HomeDashboardScreen(
                 }
                 Text(
                     text = when (settings.mode) {
-                        CursorMode.OFFSET_GLIDE -> stringResource(R.string.mode_offset_glide_desc)
-                        CursorMode.LAPTOP_TRACKPAD -> stringResource(R.string.mode_laptop_trackpad_desc)
+                        CursorMode.FULL_SCREEN -> stringResource(R.string.mode_full_screen_desc)
+                        CursorMode.FLOATING_PAD -> stringResource(R.string.mode_floating_pad_desc)
                         CursorMode.EDGE_HANDLE -> stringResource(R.string.mode_edge_handle_desc)
                     },
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.padding(horizontal = 4.dp)
                 )
+                AnimatedVisibility(visible = settings.mode == CursorMode.FULL_SCREEN) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        GestureHintChip("SLIDE", "Move", Modifier.weight(1f))
+                        GestureHintChip("TAP", "Click", Modifier.weight(1f))
+                        GestureHintChip("HOLD", "Select", Modifier.weight(1f))
+                        GestureHintChip("2-FINGER", "Scroll", Modifier.weight(1f))
+                    }
+                }
             }
         }
 
@@ -482,7 +496,8 @@ private fun HeroPowerCard(
                             Text(
                                 text = stringResource(
                                     when {
-                                        isActive && isPadMinimized -> R.string.status_paused
+                                        isActive && (settings.isTouchPaused || (settings.mode != CursorMode.FULL_SCREEN && isPadMinimized)) ->
+                                            R.string.status_paused
                                         isActive -> R.string.status_active
                                         else -> R.string.status_off
                                     }
@@ -567,6 +582,7 @@ private fun HeroPowerCard(
                             .padding(top = 10.dp),
                         horizontalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
+                        val isFullScreen = settings.mode == CursorMode.FULL_SCREEN
                         OutlinedButton(
                             onClick = onTogglePadMinimized,
                             modifier = Modifier
@@ -578,14 +594,24 @@ private fun HeroPowerCard(
                             colors = ButtonDefaults.outlinedButtonColors(contentColor = HeroTextPrimary)
                         ) {
                             Icon(
-                                imageVector = if (isPadMinimized) Icons.Default.Visibility else Icons.Default.VisibilityOff,
+                                imageVector = when {
+                                    isFullScreen && settings.isTouchPaused -> Icons.Default.PlayArrow
+                                    isFullScreen -> Icons.Default.Pause
+                                    isPadMinimized -> Icons.Default.Visibility
+                                    else -> Icons.Default.VisibilityOff
+                                },
                                 contentDescription = null,
                                 modifier = Modifier.size(17.dp)
                             )
                             Spacer(modifier = Modifier.width(6.dp))
                             Text(
                                 text = stringResource(
-                                    if (isPadMinimized) R.string.btn_expand_pad else R.string.btn_collapse_pad
+                                    when {
+                                        isFullScreen && settings.isTouchPaused -> R.string.btn_resume_touch
+                                        isFullScreen -> R.string.btn_pause_touch
+                                        isPadMinimized -> R.string.btn_expand_pad
+                                        else -> R.string.btn_collapse_pad
+                                    }
                                 ),
                                 style = MaterialTheme.typography.labelMedium,
                                 maxLines = 1,
@@ -759,6 +785,40 @@ private fun ModeCard(
                 text = title,
                 style = MaterialTheme.typography.labelMedium,
                 color = content,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+        }
+    }
+}
+
+@Composable
+private fun GestureHintChip(
+    gesture: String,
+    result: String,
+    modifier: Modifier = Modifier
+) {
+    Surface(
+        modifier = modifier,
+        shape = RoundedCornerShape(12.dp),
+        color = MaterialTheme.colorScheme.surfaceContainer,
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
+    ) {
+        Column(
+            modifier = Modifier.padding(horizontal = 6.dp, vertical = 7.dp),
+            horizontalAlignment = Alignment.CenterHorizontally
+        ) {
+            Text(
+                text = gesture,
+                style = MonoBadgeStyle,
+                color = MaterialTheme.colorScheme.primary,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+            Text(
+                text = result,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis
             )

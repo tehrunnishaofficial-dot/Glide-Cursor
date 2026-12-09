@@ -117,9 +117,20 @@ class CursorViewModel(application: Application) : AndroidViewModel(application) 
     }
 
     fun togglePadMinimized() {
+        if (settings.value.mode == CursorMode.FULL_SCREEN) {
+            toggleTouchPaused()
+            return
+        }
         CursorRuntimeState.sendCommand(CursorCommand.TogglePadMinimized)
         if (!CursorRuntimeState.isOverlayActive.value) {
             repository.update { it.copy(isPadMinimized = !it.isPadMinimized) }
+        }
+    }
+
+    fun toggleTouchPaused() {
+        CursorRuntimeState.sendCommand(CursorCommand.ToggleTouchPaused)
+        if (!CursorRuntimeState.isOverlayActive.value) {
+            repository.update { it.copy(isTouchPaused = !it.isTouchPaused) }
         }
     }
 
@@ -154,9 +165,14 @@ class CursorViewModel(application: Application) : AndroidViewModel(application) 
         repository.update { cur ->
             cur.copy(
                 mode = mode,
-                isPadMinimized = if (mode == CursorMode.EDGE_HANDLE) true else false
+                isTouchPaused = false,
+                isPadMinimized = mode == CursorMode.EDGE_HANDLE
             )
         }
+    }
+
+    fun setFollowAboveFinger(enabled: Boolean) {
+        repository.update { it.copy(followAboveFinger = enabled) }
     }
 
     fun setStyle(style: CursorStyle) {

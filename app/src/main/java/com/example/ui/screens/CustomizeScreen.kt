@@ -98,6 +98,7 @@ fun CustomizeScreen(
     onVerticalOffsetChange: (Float) -> Unit,
     onHorizontalOffsetChange: (Float) -> Unit,
     onSpeedChange: (Float) -> Unit,
+    onFollowAboveFingerChange: (Boolean) -> Unit,
     onAccelerationChange: (Boolean) -> Unit,
     onGuideLineChange: (Boolean) -> Unit,
     onClickRippleChange: (Boolean) -> Unit,
@@ -282,6 +283,15 @@ fun CustomizeScreen(
                     border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
                 ) {
                     Column {
+                        SettingToggleRow(
+                            title = stringResource(R.string.label_follow_above_finger),
+                            subtitle = stringResource(R.string.label_follow_above_finger_desc),
+                            checked = settings.followAboveFinger,
+                            onCheckedChange = onFollowAboveFingerChange,
+                            icon = Icons.Default.Height,
+                            testTag = "toggle_follow_above_finger"
+                        )
+                        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f))
                         SettingToggleRow(
                             title = stringResource(R.string.label_acceleration),
                             subtitle = stringResource(R.string.label_acceleration_desc),

@@ -10,6 +10,7 @@ import kotlinx.coroutines.flow.asStateFlow
 sealed interface CursorCommand {
     data object CenterArrow : CursorCommand
     data object TogglePadMinimized : CursorCommand
+    data object ToggleTouchPaused : CursorCommand
     data object PulsePreviewClick : CursorCommand
 }
 

@@ -291,6 +291,7 @@ private fun MainTabContent(
                 onVerticalOffsetChange = viewModel::setVerticalOffsetDp,
                 onHorizontalOffsetChange = viewModel::setHorizontalOffsetDp,
                 onSpeedChange = viewModel::setSpeedMultiplier,
+                onFollowAboveFingerChange = viewModel::setFollowAboveFinger,
                 onAccelerationChange = viewModel::setAccelerationEnabled,
                 onGuideLineChange = viewModel::setShowGuideLine,
                 onClickRippleChange = viewModel::setClickRippleEnabled,

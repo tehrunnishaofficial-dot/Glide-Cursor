@@ -16,19 +16,21 @@
     <string name="hero_title_on">Cursor is live over all apps</string>
     <string name="hero_title_off">Laptop cursor for your screen</string>
     <string name="hero_subtitle_on">Stays active until you turn it off or restart your phone.</string>
-    <string name="hero_subtitle_off">Swipe smoothly like a laptop trackpad with the arrow hovering above your finger.</string>
+    <string name="hero_subtitle_off">Slide anywhere on screen like a laptop trackpad — no box required. Tap anywhere to click.</string>
     <string name="btn_turn_on">Turn Cursor On</string>
     <string name="btn_turn_off">Turn Off</string>
     <string name="btn_collapse_pad">Minimize Pad</string>
     <string name="btn_expand_pad">Show Pad</string>
+    <string name="btn_pause_touch">Pause Touch</string>
+    <string name="btn_resume_touch">Resume Touch</string>
     <string name="btn_center_arrow">Center Arrow</string>
 
     <!-- Modes -->
     <string name="section_control_mode">Glide Mode</string>
-    <string name="mode_offset_glide_title">Finger Offset</string>
-    <string name="mode_offset_glide_desc">Arrow stays above your finger as you swipe across the pad</string>
-    <string name="mode_laptop_trackpad_title">Trackpad</string>
-    <string name="mode_laptop_trackpad_desc">True laptop physics — arrow parks where you lift</string>
+    <string name="mode_full_screen_title">Full Screen</string>
+    <string name="mode_full_screen_desc">Invisible whole-screen trackpad — slide anywhere to move, tap anywhere to click (no jump), hold to select &amp; copy text</string>
+    <string name="mode_floating_pad_title">Floating Pad</string>
+    <string name="mode_floating_pad_desc">Optional compact floating box with on-screen Click, Hold &amp; Scroll buttons</string>
     <string name="mode_edge_handle_title">Edge Tab</string>
     <string name="mode_edge_handle_desc">Slim side trigger — pull out to move arrow one-handed</string>
 
@@ -47,6 +49,8 @@
     <string name="label_horizontal_offset">Left / Right Shift</string>
     <string name="label_horizontal_offset_hint">Fine-tune for left or right thumb reach</string>
     <string name="label_cursor_speed">Glide Speed</string>
+    <string name="label_follow_above_finger">Snap Above Finger on Slide</string>
+    <string name="label_follow_above_finger_desc">Places arrow above fingertip when starting a slide (tapping never moves arrow)</string>
     <string name="label_acceleration">Laptop Acceleration</string>
     <string name="label_acceleration_desc">Slow drag for precision, quick flick for long reach</string>
     <string name="label_guide_line">Finger Guide Line</string>
@@ -113,11 +117,11 @@
     <string name="disclosure_cancel">Not Now</string>
 
     <!-- Test Pad -->
-    <string name="testpad_title">Interactive Trackpad Lab</string>
-    <string name="testpad_subtitle">Swipe below like a laptop slider — tap to click targets above</string>
+    <string name="testpad_title">Full-Screen Cursor Lab</string>
+    <string name="testpad_subtitle">Slide anywhere to move · Tap anywhere to click · Hold to select &amp; copy</string>
     <string name="testpad_hits_format">Hits: %1$d</string>
     <string name="testpad_reset">Reset</string>
-    <string name="testpad_last_action_idle">Slide finger on pad below</string>
+    <string name="testpad_last_action_idle">Slide anywhere on screen to move arrow</string>
     <string name="testpad_pad_label">LAPTOP GLIDE SURFACE · TAP TO CLICK</string>
 
     <!-- Notification -->
@@ -125,9 +129,13 @@
     <string name="notif_channel_desc">Keeps the floating mouse cursor running continuously over all apps</string>
     <string name="notif_title_active">GlideCursor is active</string>
     <string name="notif_text_active">Floating over all apps · Tap to adjust size &amp; finger height</string>
+    <string name="notif_text_fullscreen">Slide anywhere to move · Tap to click · Hold to select text</string>
     <string name="notif_title_paused">GlideCursor pad minimized</string>
-    <string name="notif_text_paused">Arrow on standby · Tap Show Pad or Turn Off</string>
+    <string name="notif_title_touch_paused">GlideCursor paused (direct touch)</string>
+    <string name="notif_text_paused">Normal touch active · Tap Resume or Turn Off</string>
     <string name="notif_action_toggle_pad">Toggle Pad</string>
+    <string name="notif_action_pause">Pause Touch</string>
+    <string name="notif_action_resume">Resume</string>
     <string name="notif_action_turn_off">Turn Off</string>
 
     <!-- Overlay Hints -->
@@ -140,9 +148,9 @@
     <string name="cd_setup_art">Elevated cursor illustration</string>
     <string name="cd_permissions_button">Open permission setup</string>
     <string name="cd_theme_toggle">Toggle dark or light theme</string>
-    <string name="quick_guide_title">How Laptop Glide Works</string>
-    <string name="quick_guide_step_1">1. Slide your finger inside the frosted floating pad — the arrow floats right above your finger.</string>
-    <string name="quick_guide_step_2">2. Single-tap the pad to click at the arrow tip. Long-press to hold or right-click menus.</string>
-    <string name="quick_guide_step_3">3. Drag the right glowing edge strip on the pad to smoothly scroll any page up or down.</string>
-    <string name="quick_guide_step_4">4. Double-tap the top drag pill (or tap the eye icon) to collapse into a slim side tab.</string>
+    <string name="quick_guide_title">Full-Screen Gesture Guide</string>
+    <string name="quick_guide_step_1">1. Slide 1 finger anywhere: smoothly moves the arrow (no floating box needed).</string>
+    <string name="quick_guide_step_2">2. Tap anywhere once: clicks right at the arrow tip — the arrow NEVER jumps on tap.</string>
+    <string name="quick_guide_step_3">3. Hold anywhere until buzz, then lift: long-presses at the arrow to select &amp; copy text in Notes. Hold &amp; slide to drag handles or sliders!</string>
+    <string name="quick_guide_step_4">4. Slide 2 fingers anywhere to scroll. Tap the tiny side edge pill anytime to Pause for typing or Turn Off.</string>
 </resources>

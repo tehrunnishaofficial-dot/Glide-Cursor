@@ -1,11 +1,19 @@
 package com.example.model
 
 enum class CursorMode {
-    /** Arrow sits directly above your finger by [CursorSettings.verticalOffsetDp] and glides effortlessly with reach scaling. */
-    OFFSET_GLIDE,
-    /** Classic laptop touchpad relative physics — lift your finger and the arrow parks right where you left it. */
-    LAPTOP_TRACKPAD,
-    /** Slim side handle — pull out from left or right edge one-handed to glide and tap anywhere. */
+    /**
+     * Invisible full-screen laptop trackpad — slide ANYWHERE on screen to glide the arrow,
+     * tap anywhere to click at the arrow tip without moving it, hold & release to long-press/select text,
+     * hold & slide to drag, and slide with 2 fingers to scroll.
+     */
+    FULL_SCREEN,
+    /**
+     * Classic small floating translucent trackpad box with quick action buttons and side scroll strip.
+     */
+    FLOATING_PAD,
+    /**
+     * Slim side handle — pull out from left or right edge one-handed to glide and tap anywhere.
+     */
     EDGE_HANDLE
 }
 
@@ -55,42 +63,51 @@ enum class EdgeSide {
 
 data class CursorSettings(
     val isCursorEnabled: Boolean = false,
+    /** When true in FULL_SCREEN mode, normal finger touch passes straight through (for fast typing). */
+    val isTouchPaused: Boolean = false,
     val isPadMinimized: Boolean = false,
-    val mode: CursorMode = CursorMode.OFFSET_GLIDE,
+    val mode: CursorMode = CursorMode.FULL_SCREEN,
+    /**
+     * When true, starting a slide repositions the arrow directly above your finger by [verticalOffsetDp]
+     * (tapping STILL never moves the arrow!). When false (default), pure laptop relative glide keeps
+     * the arrow strictly where you left it until you slide.
+     */
+    val followAboveFinger: Boolean = false,
     val style: CursorStyle = CursorStyle.CLASSIC_WHITE,
     /** Arrow height in dp (20..72) */
     val cursorSizeDp: Float = 38f,
-    /** Vertical distance the arrow tip floats ABOVE the finger in dp (0..220) */
+    /** Vertical distance the arrow tip sits ABOVE the finger in dp (0..220) */
     val verticalOffsetDp: Float = 76f,
     /** Optional horizontal shift in dp (-70..+70) for left/right thumb ergonomics */
     val horizontalOffsetDp: Float = 0f,
     /** Pointer glide speed multiplier (0.8..3.5) */
-    val speedMultiplier: Float = 1.9f,
+    val speedMultiplier: Float = 1.6f,
     /** Velocity-based acceleration curve just like a laptop trackpad */
     val accelerationEnabled: Boolean = true,
-    /** Subtle dashed connector line between finger ripple and floating arrow tip */
-    val showGuideLine: Boolean = true,
+    /** Subtle dashed connector line between fingertip and floating arrow tip */
+    val showGuideLine: Boolean = false,
     /** Animated ripple ring on cursor clicks */
     val clickRippleEnabled: Boolean = true,
     /** Subtle haptic feedback on tap/hold */
     val hapticEnabled: Boolean = true,
     /** Floating trackpad size scale (0.7..1.3) */
     val padScale: Float = 1.0f,
-    /** Floating trackpad background opacity (0.18..0.90) */
+    /** Floating trackpad / mini-pill opacity (0.18..0.90) */
     val padOpacity: Float = 0.56f,
     /** Vertical scroll slider strip on the right side of the floating trackpad */
     val showScrollStrip: Boolean = true,
-    /** Quick action pills (Click, Hold, Back, Minimize) on bottom of pad */
+    /** Quick action pills (Click, Hold, Back, Minimize) on bottom of floating pad */
     val showActionBar: Boolean = true,
     /** Never auto-hide arrow while active — remains visible until manually turned off */
     val keepAlwaysVisible: Boolean = true,
     /** Prevent accidental dragging of the trackpad frame itself */
     val lockPadPosition: Boolean = false,
-    /** Which edge hosts the minimized pill / Edge Tab trigger */
+    /** Which edge hosts the tiny quick-toggle pill / Edge Tab trigger */
     val edgeSide: EdgeSide = EdgeSide.RIGHT,
-    /** Saved normalized Y fraction (0.15..0.82) for the edge tab / pad anchor */
+    /** Saved normalized positions for pad / edge pill */
     val savedPadXFraction: Float = 0.5f,
     val savedPadYFraction: Float = 0.72f,
+    val savedPillYFraction: Float = 0.45f,
     val onboardingDismissed: Boolean = false,
     val darkTheme: Boolean = true
 ) {

@@ -19,6 +19,8 @@ import com.example.data.CursorCommand
 import com.example.data.CursorPreferencesRepository
 import com.example.data.CursorRuntimeState
 import com.example.data.PermissionChecker
+import com.example.model.CursorMode
+import com.example.model.CursorSettings
 import com.example.overlay.CursorOverlayController
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -47,15 +49,20 @@ class CursorForegroundService : Service() {
         when (intent?.action) {
             ACTION_STOP -> {
                 CursorPreferencesRepository.getInstance(this).update {
-                    it.copy(isCursorEnabled = false)
+                    it.copy(isCursorEnabled = false, isTouchPaused = false)
                 }
                 stopEverything()
                 return START_NOT_STICKY
             }
 
             ACTION_TOGGLE_PAD -> {
-                CursorRuntimeState.sendCommand(CursorCommand.TogglePadMinimized)
-                updateNotification()
+                val repo = CursorPreferencesRepository.getInstance(this)
+                if (repo.settingsFlow.value.mode == CursorMode.FULL_SCREEN) {
+                    CursorRuntimeState.sendCommand(CursorCommand.ToggleTouchPaused)
+                } else {
+                    CursorRuntimeState.sendCommand(CursorCommand.TogglePadMinimized)
+                }
+                updateNotification(repo.settingsFlow.value)
                 return START_STICKY
             }
         }
@@ -63,10 +70,10 @@ class CursorForegroundService : Service() {
         val repo = CursorPreferencesRepository.getInstance(this)
         val settings = repo.settingsFlow.value
 
-        startForegroundSafely(buildNotification(settings.isPadMinimized))
+        startForegroundSafely(buildNotification(settings))
 
         if (!settings.isCursorEnabled) {
-            repo.update { it.copy(isCursorEnabled = true) }
+            repo.update { it.copy(isCursorEnabled = true, isTouchPaused = false) }
         }
 
         attachPreferredOverlay()
@@ -77,7 +84,7 @@ class CursorForegroundService : Service() {
                     if (!updated.isCursorEnabled) {
                         stopEverything()
                     } else {
-                        updateNotification(updated.isPadMinimized)
+                        updateNotification(updated)
                         CursorTileService.requestListeningState(this@CursorForegroundService)
                     }
                 }
@@ -143,12 +150,12 @@ class CursorForegroundService : Service() {
         }
     }
 
-    private fun updateNotification(isMinimized: Boolean = CursorPreferencesRepository.getInstance(this).settingsFlow.value.isPadMinimized) {
+    private fun updateNotification(settings: CursorSettings) {
         val nm = getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
-        nm.notify(NOTIFICATION_ID, buildNotification(isMinimized))
+        nm.notify(NOTIFICATION_ID, buildNotification(settings))
     }
 
-    private fun buildNotification(isMinimized: Boolean): Notification {
+    private fun buildNotification(settings: CursorSettings): Notification {
         val openAppIntent = PendingIntent.getActivity(
             this,
             0,
@@ -158,7 +165,7 @@ class CursorForegroundService : Service() {
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
 
-        val togglePadIntent = PendingIntent.getService(
+        val toggleIntent = PendingIntent.getService(
             this,
             1,
             Intent(this, CursorForegroundService::class.java).setAction(ACTION_TOGGLE_PAD),
@@ -172,8 +179,33 @@ class CursorForegroundService : Service() {
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
 
-        val title = getString(if (isMinimized) R.string.notif_title_paused else R.string.notif_title_active)
-        val text = getString(if (isMinimized) R.string.notif_text_paused else R.string.notif_text_active)
+        val isFullScreen = settings.mode == CursorMode.FULL_SCREEN
+        val isPausedOrMin = if (isFullScreen) settings.isTouchPaused else settings.isPadMinimized
+
+        val title = getString(
+            when {
+                isFullScreen && settings.isTouchPaused -> R.string.notif_title_touch_paused
+                isFullScreen -> R.string.notif_title_active
+                settings.isPadMinimized -> R.string.notif_title_paused
+                else -> R.string.notif_title_active
+            }
+        )
+        val text = getString(
+            if (isFullScreen && !settings.isTouchPaused) {
+                R.string.notif_text_fullscreen
+            } else if (isPausedOrMin) {
+                R.string.notif_text_paused
+            } else {
+                R.string.notif_text_active
+            }
+        )
+        val toggleLabel = getString(
+            when {
+                isFullScreen && settings.isTouchPaused -> R.string.notif_action_resume
+                isFullScreen -> R.string.notif_action_pause
+                else -> R.string.notif_action_toggle_pad
+            }
+        )
 
         return NotificationCompat.Builder(this, CHANNEL_ID)
             .setSmallIcon(R.drawable.ic_cursor_notification)
@@ -185,7 +217,7 @@ class CursorForegroundService : Service() {
             .setCategory(NotificationCompat.CATEGORY_SERVICE)
             .setPriority(NotificationCompat.PRIORITY_LOW)
             .setForegroundServiceBehavior(NotificationCompat.FOREGROUND_SERVICE_IMMEDIATE)
-            .addAction(0, getString(R.string.notif_action_toggle_pad), togglePadIntent)
+            .addAction(0, toggleLabel, toggleIntent)
             .addAction(0, getString(R.string.notif_action_turn_off), stopIntent)
             .build()
     }
@@ -221,13 +253,12 @@ class CursorForegroundService : Service() {
         fun start(context: Context) {
             val appCtx = context.applicationContext
             CursorPreferencesRepository.getInstance(appCtx).update {
-                it.copy(isCursorEnabled = true)
+                it.copy(isCursorEnabled = true, isTouchPaused = false)
             }
             val intent = Intent(appCtx, CursorForegroundService::class.java).setAction(ACTION_START)
             runCatching {
                 ContextCompat.startForegroundService(appCtx, intent)
             }.onFailure {
-                // Fallback direct attachment if accessibility is already connected
                 CursorAccessibilityService.instance?.ensureOverlayAttached()
             }
         }
@@ -235,7 +266,7 @@ class CursorForegroundService : Service() {
         fun stop(context: Context) {
             val appCtx = context.applicationContext
             CursorPreferencesRepository.getInstance(appCtx).update {
-                it.copy(isCursorEnabled = false)
+                it.copy(isCursorEnabled = false, isTouchPaused = false)
             }
             CursorAccessibilityService.instance?.detachOverlay()
             val intent = Intent(appCtx, CursorForegroundService::class.java).setAction(ACTION_STOP)

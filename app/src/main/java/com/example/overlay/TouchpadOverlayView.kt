@@ -209,8 +209,12 @@ class TouchpadOverlayView(
         }
 
         modeLabel.text = when (newSettings.mode) {
-            CursorMode.OFFSET_GLIDE -> "OFFSET +${newSettings.verticalOffsetDp.toInt()}dp"
-            CursorMode.LAPTOP_TRACKPAD -> "TRACKPAD ${"%.1f".format(newSettings.speedMultiplier)}×"
+            CursorMode.FULL_SCREEN -> "FULL SCREEN"
+            CursorMode.FLOATING_PAD -> if (newSettings.followAboveFinger) {
+                "PAD +${newSettings.verticalOffsetDp.toInt()}dp"
+            } else {
+                "TRACKPAD ${"%.1f".format(newSettings.speedMultiplier)}×"
+            }
             CursorMode.EDGE_HANDLE -> "EDGE TAB"
         }
 

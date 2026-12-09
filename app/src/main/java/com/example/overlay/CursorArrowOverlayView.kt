@@ -7,6 +7,8 @@ import android.graphics.Color
 import android.graphics.DashPathEffect
 import android.graphics.Paint
 import android.graphics.Path
+import android.graphics.RectF
+import android.graphics.Typeface
 import android.view.View
 import android.view.animation.DecelerateInterpolator
 import com.example.model.CursorSettings
@@ -15,7 +17,8 @@ import kotlin.math.hypot
 
 /**
  * Full-screen, pass-through overlay view that renders the floating laptop arrow,
- * optional finger-to-arrow dashed offset guide line, drag-lock ring, and click ripples.
+ * optional finger-to-arrow dashed offset guide line, hold-to-select/drag amber indicator,
+ * drag vector line, two-finger scroll badge, and click ripples.
  * The arrow's sharp tip hotspot is pinned strictly to ([tipX], [tipY]).
  */
 class CursorArrowOverlayView(context: Context) : View(context) {
@@ -27,7 +30,12 @@ class CursorArrowOverlayView(context: Context) : View(context) {
     private var fingerX: Float = 320f
     private var fingerY: Float = 820f
     private var isDragLocked: Boolean = false
+    private var dragAnchorX: Float = 0f
+    private var dragAnchorY: Float = 0f
+    private var isHoldArmed: Boolean = false
+    private var isPausedVisual: Boolean = false
     private var arrowVisible: Boolean = true
+    private var statusBadgeText: String? = null
 
     private var rippleProgress: Float = 1f
     private var rippleX: Float = 0f
@@ -37,6 +45,7 @@ class CursorArrowOverlayView(context: Context) : View(context) {
 
     private val density: Float = resources.displayMetrics.density
     private val arrowPath = Path()
+    private val badgeRect = RectF()
 
     private val shadowPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         style = Paint.Style.FILL
@@ -65,6 +74,18 @@ class CursorArrowOverlayView(context: Context) : View(context) {
         pathEffect = DashPathEffect(floatArrayOf(7f * density, 6f * density), 0f)
     }
 
+    private val dragLinePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        style = Paint.Style.STROKE
+        strokeWidth = 2.4f * density
+        color = Color.argb(215, 251, 191, 36)
+        pathEffect = DashPathEffect(floatArrayOf(8f * density, 5f * density), 0f)
+    }
+
+    private val dragAnchorPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        style = Paint.Style.FILL
+        color = Color.parseColor("#FBBF24")
+    }
+
     private val fingerDotPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         style = Paint.Style.STROKE
         strokeWidth = 1.8f * density
@@ -74,10 +95,32 @@ class CursorArrowOverlayView(context: Context) : View(context) {
         style = Paint.Style.STROKE
     }
 
-    private val dragBadgePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+    private val dragRingPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         style = Paint.Style.STROKE
-        strokeWidth = 2.4f * density
+        strokeWidth = 2.6f * density
         color = Color.parseColor("#FBBF24")
+    }
+
+    private val holdFillPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        style = Paint.Style.FILL
+        color = Color.argb(58, 251, 191, 36)
+    }
+
+    private val badgeBgPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        style = Paint.Style.FILL
+        color = Color.argb(228, 12, 19, 34)
+    }
+
+    private val badgeStrokePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        style = Paint.Style.STROKE
+        strokeWidth = 1.2f * density
+        color = Color.parseColor("#FBBF24")
+    }
+
+    private val badgeTextPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        color = Color.parseColor("#FDE68A")
+        textSize = 10f * density
+        typeface = Typeface.create(Typeface.MONOSPACE, Typeface.BOLD)
     }
 
     private val screenLoc = IntArray(2)
@@ -113,14 +156,31 @@ class CursorArrowOverlayView(context: Context) : View(context) {
         invalidate()
     }
 
-    fun setDragLocked(locked: Boolean) {
-        isDragLocked = locked
+    fun setDragState(active: Boolean, anchorX: Float = 0f, anchorY: Float = 0f, badge: String? = null) {
+        isDragLocked = active
+        dragAnchorX = anchorX
+        dragAnchorY = anchorY
+        statusBadgeText = badge
         invalidate()
     }
 
-    fun setArrowVisible(visible: Boolean) {
-        if (arrowVisible != visible) {
-            arrowVisible = visible
+    fun setHoldArmed(armed: Boolean, badge: String? = null) {
+        isHoldArmed = armed
+        statusBadgeText = badge
+        invalidate()
+    }
+
+    fun setStatusBadge(badge: String?) {
+        if (statusBadgeText != badge) {
+            statusBadgeText = badge
+            invalidate()
+        }
+    }
+
+    fun setPausedVisual(paused: Boolean) {
+        if (isPausedVisual != paused) {
+            isPausedVisual = paused
+            alpha = if (paused) 0.42f else 1f
             invalidate()
         }
     }
@@ -132,7 +192,7 @@ class CursorArrowOverlayView(context: Context) : View(context) {
         rippleIsLongPress = isLongPress
         rippleAnimator?.cancel()
         rippleAnimator = ValueAnimator.ofFloat(0f, 1f).apply {
-            duration = if (isLongPress) 420L else 280L
+            duration = if (isLongPress) 460L else 260L
             interpolator = DecelerateInterpolator()
             addUpdateListener { anim ->
                 rippleProgress = anim.animatedValue as Float
@@ -152,7 +212,6 @@ class CursorArrowOverlayView(context: Context) : View(context) {
         super.onDraw(canvas)
         if (!arrowVisible && rippleProgress >= 1f) return
 
-        // Convert raw screen coordinates into this overlay view's local coordinates
         getLocationOnScreen(screenLoc)
         val localTipX = tipX - screenLoc[0]
         val localTipY = tipY - screenLoc[1]
@@ -162,8 +221,8 @@ class CursorArrowOverlayView(context: Context) : View(context) {
         val style: CursorStyle = settings.style
         val accentColor = style.accentArgb.toInt()
 
-        // 1. Subtle finger-to-arrow guide line while actively touching
-        if (arrowVisible && isTouching && settings.showGuideLine) {
+        // 1. Optional finger-to-arrow guide line while sliding
+        if (arrowVisible && isTouching && settings.showGuideLine && !isDragLocked) {
             val dist = hypot(localTipX - localFingerX, localTipY - localFingerY)
             if (dist > 18f * density) {
                 guideLinePaint.color = Color.argb(
@@ -184,11 +243,21 @@ class CursorArrowOverlayView(context: Context) : View(context) {
             }
         }
 
-        // 2. Click / Long-press ripple ring
+        // 2. Active Drag vector preview line (from start anchor to current arrow tip)
+        if (arrowVisible && isDragLocked) {
+            val ax = dragAnchorX - screenLoc[0]
+            val ay = dragAnchorY - screenLoc[1]
+            canvas.drawCircle(ax, ay, 5.5f * density, dragAnchorPaint)
+            if (hypot(localTipX - ax, localTipY - ay) > 6f * density) {
+                canvas.drawLine(ax, ay, localTipX, localTipY, dragLinePaint)
+            }
+        }
+
+        // 3. Click / Long-press ripple ring
         if (rippleProgress < 1f) {
             val rx = rippleX - screenLoc[0]
             val ry = rippleY - screenLoc[1]
-            val maxRadius = (if (rippleIsLongPress) 34f else 24f) * density
+            val maxRadius = (if (rippleIsLongPress) 36f else 24f) * density
             val currentRadius = (4f * density) + maxRadius * rippleProgress
             val alpha = ((1f - rippleProgress) * 230f).toInt().coerceIn(0, 255)
             val baseColor = if (rippleIsLongPress) Color.parseColor("#FBBF24") else accentColor
@@ -204,20 +273,31 @@ class CursorArrowOverlayView(context: Context) : View(context) {
 
         if (!arrowVisible) return
 
-        // 3. Drag-lock amber halo at tip
-        if (isDragLocked) {
-            canvas.drawCircle(localTipX, localTipY, 10f * density, dragBadgePaint)
+        // 4. Hold-armed / Drag-lock glowing amber halo at tip
+        if (isHoldArmed || isDragLocked) {
+            canvas.drawCircle(localTipX, localTipY, 14f * density, holdFillPaint)
+            canvas.drawCircle(localTipX, localTipY, 12f * density, dragRingPaint)
         }
 
-        // 4. Precision reticle ring if selected
+        // 5. Precision reticle ring if selected
         val arrowSizePx = settings.cursorSizeDp * density
         if (style.isPrecisionRing) {
-            accentPaint.color = Color.argb(210, Color.red(accentColor), Color.green(accentColor), Color.blue(accentColor))
+            accentPaint.color = Color.argb(
+                210,
+                Color.red(accentColor),
+                Color.green(accentColor),
+                Color.blue(accentColor)
+            )
             accentPaint.strokeWidth = 1.8f * density
-            canvas.drawCircle(localTipX, localTipY, (arrowSizePx * 0.24f).coerceAtLeast(6f * density), accentPaint)
+            canvas.drawCircle(
+                localTipX,
+                localTipY,
+                (arrowSizePx * 0.24f).coerceAtLeast(6f * density),
+                accentPaint
+            )
         }
 
-        // 5. Crisp classic laptop pointer arrow normalized to height = 1.0, tip at (0, 0)
+        // 6. Crisp classic laptop pointer arrow normalized to height = 1.0, tip at (0, 0)
         buildLaptopArrowPath(arrowPath, arrowSizePx)
 
         // Soft offset drop shadow
@@ -236,18 +316,34 @@ class CursorArrowOverlayView(context: Context) : View(context) {
         canvas.drawPath(arrowPath, fillPaint)
         canvas.drawPath(arrowPath, strokePaint)
 
-        // Tiny pinpoint accent dot right at the tip for instant click clarity
         if (style.isPrecisionRing) {
             fillPaint.color = accentColor
             canvas.drawCircle(0f, 0f, 2.2f * density, fillPaint)
         }
         canvas.restore()
+
+        // 7. Compact floating gesture micro-badge (SELECT / DRAG / SCROLL)
+        val badge = statusBadgeText
+        if (!badge.isNullOrBlank()) {
+            val textW = badgeTextPaint.measureText(badge)
+            val padH = 7f * density
+            val boxH = 20f * density
+            val boxW = textW + padH * 2f
+            val bx = (localTipX + arrowSizePx * 0.45f)
+                .coerceIn(8f * density, (width - boxW - 8f * density).coerceAtLeast(8f * density))
+            val by = (localTipY - boxH - 8f * density).let { preferred ->
+                if (preferred < 24f * density) localTipY + arrowSizePx + 8f * density else preferred
+            }
+            badgeRect.set(bx, by, bx + boxW, by + boxH)
+            canvas.drawRoundRect(badgeRect, 8f * density, 8f * density, badgeBgPaint)
+            canvas.drawRoundRect(badgeRect, 8f * density, 8f * density, badgeStrokePaint)
+            val fm = badgeTextPaint.fontMetrics
+            val textY = by + (boxH - fm.ascent - fm.descent) * 0.5f
+            canvas.drawText(badge, bx + padH, textY, badgeTextPaint)
+        }
     }
 
     companion object {
-        /**
-         * Classic ergonomic laptop arrow polygon with sharp tip at (0, 0) and vertical span = [sizePx].
-         */
         fun buildLaptopArrowPath(path: Path, sizePx: Float) {
             path.reset()
             path.moveTo(0f, 0f)

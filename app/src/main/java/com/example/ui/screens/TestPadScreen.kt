@@ -1,19 +1,18 @@
 package com.example.ui.screens
 
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
-import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -28,6 +27,8 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.ContentCopy
+import androidx.compose.material.icons.filled.Description
 import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.GpsFixed
 import androidx.compose.material.icons.filled.Refresh
@@ -50,10 +51,8 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -62,37 +61,37 @@ import androidx.compose.ui.input.pointer.changedToUp
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.example.R
-import com.example.model.CursorMode
 import com.example.model.CursorSettings
 import com.example.overlay.CursorMotionMath
 import com.example.ui.components.drawLaptopCursor
 import com.example.ui.components.drawOffsetConnector
-import com.example.ui.components.drawTrackpadMicroGrid
 import com.example.ui.theme.AmberOffset
-import com.example.ui.theme.CobaltLight
-import com.example.ui.theme.HeroDarkBase
-import com.example.ui.theme.HeroTextPrimary
-import com.example.ui.theme.HeroTextSecondary
 import com.example.ui.theme.MintActive
 import com.example.ui.theme.MonoBadgeStyle
 import com.example.ui.theme.MonoMetricStyle
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlin.math.abs
 import kotlin.math.hypot
 
 /**
- * Full-screen interactive in-app laptop trackpad playground.
- * Users can glide their finger on the bottom frosted pad right away (even before granting overlay
- * permissions) to test hitting tiny corner buttons, toggling switches, scrolling lists, and dialing
- * in their ideal arrow size and vertical height above finger.
+ * Full-screen interactive in-app trackpad lab mirroring the invisible whole-screen cursor!
+ * - Slide 1 finger ANYWHERE inside the arena to move the arrow (no small box needed).
+ * - Tap ANYWHERE once to click at the arrow tip — the arrow NEVER jumps on tap.
+ * - Hold ANYWHERE (~400ms until buzz) & release over a sample Note word to select it, then tap COPY!
+ * - Slide 2 fingers ANYWHERE to scroll the sample list.
  */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun TestPadScreen(
     settings: CursorSettings,
@@ -102,20 +101,27 @@ fun TestPadScreen(
 ) {
     val density = LocalDensity.current.density
     val haptic = LocalHapticFeedback.current
+    val clipboard = LocalClipboardManager.current
     val scope = rememberCoroutineScope()
 
-    var rootBounds by remember { mutableStateOf(Rect.Zero) }
+    var arenaBounds by remember { mutableStateOf(Rect.Zero) }
     var tipInRoot by remember { mutableStateOf(Offset.Zero) }
     var tipInitialized by remember { mutableStateOf(false) }
     var isTouching by remember { mutableStateOf(false) }
+    var isHoldArmed by remember { mutableStateOf(false) }
     var fingerInRoot by remember { mutableStateOf(Offset.Zero) }
 
     var hitCount by remember { mutableIntStateOf(0) }
-    var lastAction by remember { mutableStateOf("Slide finger on pad below") }
+    var lastAction by remember { mutableStateOf("Slide anywhere inside lab to move arrow") }
     var wifiOn by remember { mutableStateOf(true) }
     var starOn by remember { mutableStateOf(false) }
     var likeOn by remember { mutableStateOf(false) }
     var bullseyeSlot by remember { mutableIntStateOf(0) }
+    var selectedNoteWord by remember { mutableStateOf<String?>(null) }
+
+    val noteWords = remember {
+        listOf("GlideCursor", "Meeting 4PM", "Invoice #204", "Copy this note", "Laptop Feel")
+    }
 
     val listScrollState = rememberScrollState()
     val targetRects = remember { mutableStateMapOf<String, Rect>() }
@@ -124,7 +130,7 @@ fun TestPadScreen(
     var ripplePos by remember { mutableStateOf(Offset.Zero) }
     var rippleIsLong by remember { mutableStateOf(false) }
 
-    fun fireClickAtTip(isLongPress: Boolean) {
+    fun fireGestureAtTip(isLongPress: Boolean) {
         if (settings.hapticEnabled) {
             haptic.performHapticFeedback(
                 if (isLongPress) HapticFeedbackType.LongPress else HapticFeedbackType.TextHandleMove
@@ -135,7 +141,7 @@ fun TestPadScreen(
         if (settings.clickRippleEnabled) {
             scope.launch {
                 rippleAnim.snapTo(0f)
-                rippleAnim.animateTo(1f, tween(if (isLongPress) 400 else 260))
+                rippleAnim.animateTo(1f, tween(if (isLongPress) 420 else 250))
             }
         }
 
@@ -145,133 +151,162 @@ fun TestPadScreen(
 
         if (hitKey != null) {
             hitCount++
-            val prefix = if (isLongPress) "Held" else "Clicked"
-            when (hitKey) {
-                "back" -> lastAction = "$prefix corner Back button"
-                "close" -> lastAction = "$prefix corner Close button"
-                "search" -> lastAction = "$prefix Search bar"
-                "wifi" -> {
+            when {
+                hitKey == "copy_btn" -> {
+                    val word = selectedNoteWord
+                    if (word != null) {
+                        clipboard.setText(AnnotatedString(word))
+                        lastAction = "Copied \"$word\" to clipboard!"
+                        selectedNoteWord = null
+                    }
+                }
+                hitKey.startsWith("note_") -> {
+                    val word = hitKey.removePrefix("note_")
+                    if (isLongPress) {
+                        selectedNoteWord = word
+                        lastAction = "Selected \"$word\" — move to COPY & tap!"
+                    } else {
+                        lastAction = "Tip: HOLD over \"$word\" to select & copy"
+                    }
+                }
+                hitKey == "back" -> lastAction = "${if (isLongPress) "Held" else "Clicked"} Back button"
+                hitKey == "close" -> lastAction = "${if (isLongPress) "Held" else "Clicked"} Close button"
+                hitKey == "search" -> lastAction = "${if (isLongPress) "Held" else "Clicked"} Search bar"
+                hitKey == "wifi" -> {
                     wifiOn = !wifiOn
                     lastAction = "Wi-Fi ${if (wifiOn) "ON" else "OFF"}"
                 }
-                "star" -> {
+                hitKey == "star" -> {
                     starOn = !starOn
                     lastAction = "Star ${if (starOn) "saved" else "removed"}"
                 }
-                "like" -> {
+                hitKey == "like" -> {
                     likeOn = !likeOn
                     lastAction = "Favorite ${if (likeOn) "added" else "cleared"}"
                 }
-                "bullseye" -> {
+                hitKey == "bullseye" -> {
                     bullseyeSlot = (bullseyeSlot + 1) % 3
                     lastAction = "Bullseye hit! ($hitCount)"
                 }
-                else -> lastAction = "$prefix $hitKey"
+                else -> lastAction = "${if (isLongPress) "Held" else "Clicked"} $hitKey"
             }
         } else {
-            val localX = (tipInRoot.x - rootBounds.left).toInt().coerceAtLeast(0)
-            val localY = (tipInRoot.y - rootBounds.top).toInt().coerceAtLeast(0)
-            lastAction = "${if (isLongPress) "Hold" else "Tap"} at ($localX, $localY)"
+            if (!isLongPress && selectedNoteWord != null) {
+                selectedNoteWord = null
+            }
+            val localX = (tipInRoot.x - arenaBounds.left).toInt().coerceAtLeast(0)
+            val localY = (tipInRoot.y - arenaBounds.top).toInt().coerceAtLeast(0)
+            lastAction = "${if (isLongPress) "Long-press" else "Click"} at ($localX, $localY)"
         }
     }
 
-    Box(
+    Column(
         modifier = modifier
             .fillMaxSize()
-            .onGloballyPositioned { coords ->
-                val bounds = coords.boundsInRoot()
-                rootBounds = bounds
-                if (!tipInitialized && bounds.width > 10f && bounds.height > 10f) {
-                    tipInRoot = Offset(
-                        bounds.left + bounds.width * 0.5f,
-                        bounds.top + bounds.height * 0.30f
-                    )
-                    tipInitialized = true
-                }
-            }
+            .padding(horizontal = 16.dp, vertical = 10.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp)
     ) {
-        Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(horizontal = 16.dp, vertical = 10.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp)
+        // Top header bar (remains directly tappable for quick reset)
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween
         ) {
-            // Top telemetry bar
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween
-            ) {
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(
-                        text = stringResource(R.string.testpad_title),
-                        style = MaterialTheme.typography.titleLarge,
-                        color = MaterialTheme.colorScheme.onBackground,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                    Text(
-                        text = lastAction,
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.secondary,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.testTag("testpad_last_action_text")
-                    )
-                }
-                Spacer(modifier = Modifier.width(8.dp))
-                Surface(
-                    shape = RoundedCornerShape(10.dp),
-                    color = MaterialTheme.colorScheme.secondaryContainer
-                ) {
-                    Text(
-                        text = stringResource(R.string.testpad_hits_format, hitCount),
-                        style = MonoMetricStyle,
-                        color = MaterialTheme.colorScheme.onSecondaryContainer,
-                        modifier = Modifier
-                            .padding(horizontal = 10.dp, vertical = 6.dp)
-                            .testTag("testpad_hits_badge")
-                    )
-                }
-                IconButton(
-                    onClick = {
-                        hitCount = 0
-                        lastAction = "Slide finger on pad below"
-                        wifiOn = true
-                        starOn = false
-                        likeOn = false
-                        bullseyeSlot = 0
-                        tipInRoot = Offset(
-                            rootBounds.left + rootBounds.width * 0.5f,
-                            rootBounds.top + rootBounds.height * 0.30f
-                        )
-                    },
-                    modifier = Modifier.testTag("testpad_reset_button")
-                ) {
-                    Icon(
-                        imageVector = Icons.Default.Refresh,
-                        contentDescription = stringResource(R.string.testpad_reset),
-                        tint = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                }
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = stringResource(R.string.testpad_title),
+                    style = MaterialTheme.typography.titleLarge,
+                    color = MaterialTheme.colorScheme.onBackground,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+                Text(
+                    text = lastAction,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = if (isHoldArmed) AmberOffset else MaterialTheme.colorScheme.secondary,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.testTag("testpad_last_action_text")
+                )
             }
-
-            // Simulated App Target Arena (Top ~52%)
+            Spacer(modifier = Modifier.width(8.dp))
             Surface(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .weight(1.08f),
-                shape = RoundedCornerShape(22.dp),
+                shape = RoundedCornerShape(10.dp),
+                color = MaterialTheme.colorScheme.secondaryContainer
+            ) {
+                Text(
+                    text = stringResource(R.string.testpad_hits_format, hitCount),
+                    style = MonoMetricStyle,
+                    color = MaterialTheme.colorScheme.onSecondaryContainer,
+                    modifier = Modifier
+                        .padding(horizontal = 10.dp, vertical = 6.dp)
+                        .testTag("testpad_hits_badge")
+                )
+            }
+            IconButton(
+                onClick = {
+                    hitCount = 0
+                    selectedNoteWord = null
+                    lastAction = "Slide anywhere inside lab to move arrow"
+                    wifiOn = true
+                    starOn = false
+                    likeOn = false
+                    bullseyeSlot = 0
+                    if (arenaBounds.width > 10f) {
+                        tipInRoot = Offset(
+                            arenaBounds.left + arenaBounds.width * 0.5f,
+                            arenaBounds.top + arenaBounds.height * 0.42f
+                        )
+                    }
+                },
+                modifier = Modifier.testTag("testpad_reset_button")
+            ) {
+                Icon(
+                    imageVector = Icons.Default.Refresh,
+                    contentDescription = stringResource(R.string.testpad_reset),
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+        }
+
+        // Whole-screen invisible trackpad arena — NO ugly box at the bottom!
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .weight(1f)
+                .onGloballyPositioned { coords ->
+                    val bounds = coords.boundsInRoot()
+                    arenaBounds = bounds
+                    if (!tipInitialized && bounds.width > 10f && bounds.height > 10f) {
+                        tipInRoot = Offset(
+                            bounds.left + bounds.width * 0.5f,
+                            bounds.top + bounds.height * 0.42f
+                        )
+                        tipInitialized = true
+                    }
+                }
+                .testTag("in_app_laptop_trackpad")
+        ) {
+            Surface(
+                modifier = Modifier.fillMaxSize(),
+                shape = RoundedCornerShape(24.dp),
                 color = MaterialTheme.colorScheme.surfaceContainerLow,
-                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
+                border = BorderStroke(
+                    width = if (isTouching) 1.6.dp else 1.dp,
+                    color = when {
+                        isHoldArmed -> AmberOffset
+                        isTouching -> MintActive
+                        else -> MaterialTheme.colorScheme.outlineVariant
+                    }
+                )
             ) {
                 Column(
                     modifier = Modifier
                         .fillMaxSize()
-                        .padding(12.dp),
-                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                        .padding(14.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
-                    // Hard-to-reach mini top toolbar (Back, Search, Close)
+                    // Simulated mini app toolbar
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         verticalAlignment = Alignment.CenterVertically,
@@ -280,21 +315,13 @@ fun TestPadScreen(
                         MiniTargetIcon(
                             icon = Icons.AutoMirrored.Filled.ArrowBack,
                             hovered = targetRects["back"]?.contains(tipInRoot) == true,
-                            onBounds = { targetRects["back"] = it },
-                            onDirectTap = {
-                                hitCount++
-                                lastAction = "Clicked corner Back button"
-                            }
+                            onBounds = { targetRects["back"] = it }
                         )
                         Surface(
                             modifier = Modifier
                                 .weight(1f)
-                                .height(36.dp)
-                                .onGloballyPositioned { targetRects["search"] = it.boundsInRoot() }
-                                .clickable {
-                                    hitCount++
-                                    lastAction = "Clicked Search bar"
-                                },
+                                .height(38.dp)
+                                .onGloballyPositioned { targetRects["search"] = it.boundsInRoot() },
                             shape = RoundedCornerShape(12.dp),
                             color = if (targetRects["search"]?.contains(tipInRoot) == true) {
                                 MaterialTheme.colorScheme.primaryContainer
@@ -324,7 +351,7 @@ fun TestPadScreen(
                                 )
                                 Spacer(modifier = Modifier.width(6.dp))
                                 Text(
-                                    text = "Tiny search bar target",
+                                    text = "Slide anywhere · tap anywhere to click",
                                     style = MaterialTheme.typography.bodySmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                                     maxLines = 1,
@@ -335,11 +362,7 @@ fun TestPadScreen(
                         MiniTargetIcon(
                             icon = Icons.Default.Close,
                             hovered = targetRects["close"]?.contains(tipInRoot) == true,
-                            onBounds = { targetRects["close"] = it },
-                            onDirectTap = {
-                                hitCount++
-                                lastAction = "Clicked corner Close button"
-                            }
+                            onBounds = { targetRects["close"] = it }
                         )
                     }
 
@@ -355,11 +378,6 @@ fun TestPadScreen(
                             hovered = targetRects["wifi"]?.contains(tipInRoot) == true,
                             activeColor = MaterialTheme.colorScheme.primary,
                             onBounds = { targetRects["wifi"] = it },
-                            onClick = {
-                                wifiOn = !wifiOn
-                                hitCount++
-                                lastAction = "Wi-Fi ${if (wifiOn) "ON" else "OFF"}"
-                            },
                             modifier = Modifier.weight(1f)
                         )
                         ToggleTargetPill(
@@ -369,11 +387,6 @@ fun TestPadScreen(
                             hovered = targetRects["star"]?.contains(tipInRoot) == true,
                             activeColor = MaterialTheme.colorScheme.tertiary,
                             onBounds = { targetRects["star"] = it },
-                            onClick = {
-                                starOn = !starOn
-                                hitCount++
-                                lastAction = "Star ${if (starOn) "saved" else "removed"}"
-                            },
                             modifier = Modifier.weight(1f)
                         )
                         ToggleTargetPill(
@@ -383,16 +396,117 @@ fun TestPadScreen(
                             hovered = targetRects["like"]?.contains(tipInRoot) == true,
                             activeColor = Color(0xFFEC4899),
                             onBounds = { targetRects["like"] = it },
-                            onClick = {
-                                likeOn = !likeOn
-                                hitCount++
-                                lastAction = "Favorite ${if (likeOn) "added" else "cleared"}"
-                            },
                             modifier = Modifier.weight(1f)
                         )
                     }
 
-                    // Moving precision Bullseye row
+                    // Sample Notes Card (Practice Long-Press to Select & Copy!)
+                    Surface(
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = RoundedCornerShape(16.dp),
+                        color = MaterialTheme.colorScheme.surfaceContainer,
+                        border = BorderStroke(
+                            1.dp,
+                            if (selectedNoteWord != null) AmberOffset else MaterialTheme.colorScheme.outlineVariant
+                        )
+                    ) {
+                        Column(
+                            modifier = Modifier.padding(12.dp),
+                            verticalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.SpaceBetween
+                            ) {
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    Icon(
+                                        imageVector = Icons.Default.Description,
+                                        contentDescription = null,
+                                        tint = MaterialTheme.colorScheme.tertiary,
+                                        modifier = Modifier.size(16.dp)
+                                    )
+                                    Spacer(modifier = Modifier.width(6.dp))
+                                    Text(
+                                        text = "NOTES COPY TEST · HOLD TO SELECT",
+                                        style = MonoBadgeStyle,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                }
+                                AnimatedVisibility(visible = selectedNoteWord != null) {
+                                    val copyHovered = targetRects["copy_btn"]?.contains(tipInRoot) == true
+                                    Surface(
+                                        modifier = Modifier
+                                            .onGloballyPositioned { targetRects["copy_btn"] = it.boundsInRoot() },
+                                        shape = RoundedCornerShape(8.dp),
+                                        color = if (copyHovered) MintActive else MaterialTheme.colorScheme.primary
+                                    ) {
+                                        Row(
+                                            modifier = Modifier.padding(horizontal = 9.dp, vertical = 4.dp),
+                                            verticalAlignment = Alignment.CenterVertically
+                                        ) {
+                                            Icon(
+                                                imageVector = Icons.Default.ContentCopy,
+                                                contentDescription = null,
+                                                tint = Color.White,
+                                                modifier = Modifier.size(12.dp)
+                                            )
+                                            Spacer(modifier = Modifier.width(4.dp))
+                                            Text(
+                                                text = "COPY",
+                                                style = MonoBadgeStyle,
+                                                color = Color.White
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+                            if (selectedNoteWord == null) {
+                                targetRects.remove("copy_btn")
+                            }
+
+                            FlowRow(
+                                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                verticalArrangement = Arrangement.spacedBy(6.dp)
+                            ) {
+                                noteWords.forEach { word ->
+                                    val key = "note_$word"
+                                    val selected = selectedNoteWord == word
+                                    val hovered = targetRects[key]?.contains(tipInRoot) == true
+                                    Surface(
+                                        modifier = Modifier.onGloballyPositioned {
+                                            targetRects[key] = it.boundsInRoot()
+                                        },
+                                        shape = RoundedCornerShape(8.dp),
+                                        color = when {
+                                            selected -> AmberOffset.copy(alpha = 0.28f)
+                                            hovered -> MaterialTheme.colorScheme.primaryContainer
+                                            else -> MaterialTheme.colorScheme.surfaceContainerLow
+                                        },
+                                        border = BorderStroke(
+                                            width = if (selected || hovered) 1.5.dp else 1.dp,
+                                            color = when {
+                                                selected -> AmberOffset
+                                                hovered -> MaterialTheme.colorScheme.primary
+                                                else -> MaterialTheme.colorScheme.outlineVariant
+                                            }
+                                        )
+                                    ) {
+                                        Text(
+                                            text = word,
+                                            style = MaterialTheme.typography.bodySmall.copy(
+                                                fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium
+                                            ),
+                                            color = MaterialTheme.colorScheme.onSurface,
+                                            modifier = Modifier.padding(horizontal = 9.dp, vertical = 6.dp)
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
+
+                    // Moving Bullseye Row
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = when (bullseyeSlot) {
@@ -405,12 +519,7 @@ fun TestPadScreen(
                         Surface(
                             modifier = Modifier
                                 .height(38.dp)
-                                .onGloballyPositioned { targetRects["bullseye"] = it.boundsInRoot() }
-                                .clickable {
-                                    hitCount++
-                                    bullseyeSlot = (bullseyeSlot + 1) % 3
-                                    lastAction = "Bullseye hit! ($hitCount)"
-                                },
+                                .onGloballyPositioned { targetRects["bullseye"] = it.boundsInRoot() },
                             shape = RoundedCornerShape(999.dp),
                             color = if (hovered) MintActive.copy(alpha = 0.28f) else MaterialTheme.colorScheme.secondaryContainer,
                             border = BorderStroke(
@@ -438,12 +547,12 @@ fun TestPadScreen(
                         }
                     }
 
-                    // Scrollable sample list (controlled by right-side scroll strip!)
+                    // Scrollable sample list (controlled by 2-finger slide anywhere!)
                     Surface(
                         modifier = Modifier
                             .fillMaxWidth()
                             .weight(1f),
-                        shape = RoundedCornerShape(14.dp),
+                        shape = RoundedCornerShape(16.dp),
                         color = MaterialTheme.colorScheme.surfaceContainer,
                         border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
                     ) {
@@ -451,35 +560,31 @@ fun TestPadScreen(
                             modifier = Modifier
                                 .fillMaxSize()
                                 .verticalScroll(listScrollState)
-                                .padding(horizontal = 12.dp, vertical = 8.dp),
-                            verticalArrangement = Arrangement.spacedBy(6.dp)
+                                .padding(horizontal = 12.dp, vertical = 10.dp),
+                            verticalArrangement = Arrangement.spacedBy(7.dp)
                         ) {
                             Text(
-                                text = "SCROLL TEST FEED · USE RIGHT EDGE STRIP",
+                                text = "2-FINGER SLIDE ANYWHERE TO SCROLL",
                                 style = MonoBadgeStyle,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
                             val sampleItems = listOf(
-                                "Item 01 · Messages & quick replies",
-                                "Item 02 · Browser top-bar link target",
-                                "Item 03 · Video player mini settings",
-                                "Item 04 · Spreadsheet cell precision",
-                                "Item 05 · Photo gallery corner menu",
-                                "Item 06 · App drawer one-handed reach",
-                                "Item 07 · Long-press context preview",
-                                "Item 08 · Smooth laptop scroll bottom"
+                                "Item 01 · Slide anywhere — no box blocks your screen",
+                                "Item 02 · Tap anywhere to click without moving arrow",
+                                "Item 03 · Hold 0.4s until buzz & lift to select text",
+                                "Item 04 · Move arrow to COPY and tap once to copy",
+                                "Item 05 · Hold & slide to drag handles or sliders",
+                                "Item 06 · 2-finger slide anywhere scrolls smoothly",
+                                "Item 07 · Use tiny edge pill to Pause for typing",
+                                "Item 08 · End of sample feed"
                             )
                             sampleItems.forEachIndexed { idx, label ->
-                                val key = "row_${idx + 1}"
+                                val key = "Item 0${idx + 1}"
                                 val hovered = targetRects[key]?.contains(tipInRoot) == true
                                 Surface(
                                     modifier = Modifier
                                         .fillMaxWidth()
-                                        .onGloballyPositioned { targetRects[key] = it.boundsInRoot() }
-                                        .clickable {
-                                            hitCount++
-                                            lastAction = "Clicked Item 0${idx + 1}"
-                                        },
+                                        .onGloballyPositioned { targetRects[key] = it.boundsInRoot() },
                                     shape = RoundedCornerShape(10.dp),
                                     color = if (hovered) {
                                         MaterialTheme.colorScheme.primaryContainer
@@ -491,336 +596,274 @@ fun TestPadScreen(
                                         text = label,
                                         style = MaterialTheme.typography.bodySmall,
                                         color = MaterialTheme.colorScheme.onSurface,
-                                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp)
+                                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 9.dp)
                                     )
                                 }
                             }
                         }
                     }
+
+                    Text(
+                        text = "INVISIBLE FULL-SCREEN TRACKPAD ACTIVE · SLIDE ANYWHERE ABOVE",
+                        style = MonoBadgeStyle,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f),
+                        modifier = Modifier.align(Alignment.CenterHorizontally)
+                    )
                 }
             }
 
-            // Quick inline stepper strip for Offset & Size
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(10.dp)
-            ) {
-                InlineStepperPill(
-                    label = "↑ GAP",
-                    valueText = "+${settings.verticalOffsetDp.toInt()}dp",
-                    onMinus = {
-                        onAdjustVerticalOffset(
-                            (settings.verticalOffsetDp - 12f).coerceIn(
-                                CursorSettings.MIN_VERTICAL_OFFSET_DP,
-                                CursorSettings.MAX_VERTICAL_OFFSET_DP
-                            )
-                        )
-                    },
-                    onPlus = {
-                        onAdjustVerticalOffset(
-                            (settings.verticalOffsetDp + 12f).coerceIn(
-                                CursorSettings.MIN_VERTICAL_OFFSET_DP,
-                                CursorSettings.MAX_VERTICAL_OFFSET_DP
-                            )
-                        )
-                    },
-                    accent = MaterialTheme.colorScheme.tertiary,
-                    modifier = Modifier.weight(1f)
-                )
-                InlineStepperPill(
-                    label = "SIZE",
-                    valueText = "${settings.cursorSizeDp.toInt()}dp",
-                    onMinus = {
-                        onAdjustCursorSize(
-                            (settings.cursorSizeDp - 4f).coerceIn(
-                                CursorSettings.MIN_CURSOR_SIZE_DP,
-                                CursorSettings.MAX_CURSOR_SIZE_DP
-                            )
-                        )
-                    },
-                    onPlus = {
-                        onAdjustCursorSize(
-                            (settings.cursorSizeDp + 4f).coerceIn(
-                                CursorSettings.MIN_CURSOR_SIZE_DP,
-                                CursorSettings.MAX_CURSOR_SIZE_DP
-                            )
-                        )
-                    },
-                    accent = MaterialTheme.colorScheme.primary,
-                    modifier = Modifier.weight(1f)
-                )
-            }
-
-            // Bottom Frosted Laptop Trackpad Simulator
-            var padBounds by remember { mutableStateOf(Rect.Zero) }
-            val padAlpha = settings.padOpacity.coerceIn(0.45f, 0.95f)
-
-            Surface(
+            // Invisible full-arena touch interceptor (EXACT same gestures as live system overlay!)
+            Box(
                 modifier = Modifier
-                    .fillMaxWidth()
-                    .weight(0.92f)
-                    .testTag("in_app_laptop_trackpad"),
-                shape = RoundedCornerShape(24.dp),
-                color = HeroDarkBase.copy(alpha = padAlpha),
-                border = BorderStroke(
-                    1.2.dp,
-                    if (isTouching) MintActive else CobaltLight.copy(alpha = 0.55f)
-                )
-            ) {
-                Column(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .padding(10.dp),
-                    verticalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .weight(1f),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        // Main Glide Surface
-                        Box(
-                            modifier = Modifier
-                                .weight(1f)
-                                .fillMaxHeight()
-                                .clip(RoundedCornerShape(16.dp))
-                                .background(
-                                    Brush.verticalGradient(
-                                        colors = listOf(
-                                            Color(0xFF17233B),
-                                            Color(0xFF0E1627)
-                                        )
-                                    )
+                    .fillMaxSize()
+                    .pointerInput(settings, arenaBounds) {
+                        val slop = viewConfiguration.touchSlop * 0.48f
+                        val tapSlop = viewConfiguration.touchSlop * 0.9f
+                        awaitPointerEventScope {
+                            while (true) {
+                                val firstEvent = awaitPointerEvent()
+                                val down = firstEvent.changes.firstOrNull { it.pressed } ?: continue
+                                val downRoot = Offset(
+                                    arenaBounds.left + down.position.x,
+                                    arenaBounds.top + down.position.y
                                 )
-                                .onGloballyPositioned { padBounds = it.boundsInRoot() }
-                                .pointerInput(settings, rootBounds) {
-                                    val slop = viewConfiguration.touchSlop * 0.45f
-                                    awaitPointerEventScope {
-                                        while (true) {
-                                            val down = awaitPointerEvent().changes.firstOrNull { it.pressed }
-                                                ?: continue
-                                            val downPos = down.position
-                                            val downRoot = Offset(
-                                                padBounds.left + downPos.x,
-                                                padBounds.top + downPos.y
+                                var lastRoot = downRoot
+                                var lastTime = down.uptimeMillis
+                                var moved = false
+                                var armed = false
+                                var twoFinger = false
+                                var lastMidY = down.position.y
+
+                                isTouching = true
+                                isHoldArmed = false
+                                fingerInRoot = downRoot
+
+                                val holdJob = scope.launch {
+                                    delay(400L)
+                                    if (!moved && !twoFinger && isTouching) {
+                                        armed = true
+                                        isHoldArmed = true
+                                        if (settings.hapticEnabled) {
+                                            haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                        }
+                                        lastAction = "Release to SELECT / Long-Press!"
+                                    }
+                                }
+
+                                var lastUpPos = downRoot
+                                var pointerDown = true
+                                while (pointerDown) {
+                                    val event = awaitPointerEvent()
+                                    val pressed = event.changes.filter { it.pressed }
+                                    if (pressed.isEmpty()) {
+                                        val changed = event.changes.firstOrNull()
+                                        if (changed != null) {
+                                            lastUpPos = Offset(
+                                                arenaBounds.left + changed.position.x,
+                                                arenaBounds.top + changed.position.y
                                             )
-                                            var lastRoot = downRoot
-                                            var lastTime = down.uptimeMillis
-                                            var moved = false
-                                            var longPressTriggered = false
+                                            changed.consume()
+                                        }
+                                        pointerDown = false
+                                        break
+                                    }
 
-                                            isTouching = true
-                                            fingerInRoot = downRoot
-
-                                            val longJob = scope.launch {
-                                                delay(480L)
-                                                if (!moved && isTouching) {
-                                                    longPressTriggered = true
-                                                    fireClickAtTip(isLongPress = true)
-                                                }
-                                            }
-
-                                            var pointerDown = true
-                                            while (pointerDown) {
-                                                val event = awaitPointerEvent()
-                                                val change = event.changes.firstOrNull { it.id == down.id }
-                                                    ?: event.changes.firstOrNull()
-                                                    ?: break
-                                                if (change.changedToUp() || !change.pressed) {
-                                                    pointerDown = false
-                                                    change.consume()
-                                                    break
-                                                }
-                                                val curRoot = Offset(
-                                                    padBounds.left + change.position.x,
-                                                    padBounds.top + change.position.y
-                                                )
-                                                val totalDist = hypot(curRoot.x - downRoot.x, curRoot.y - downRoot.y)
-                                                val isFirstDrag = !moved && totalDist > slop
-                                                if (isFirstDrag) {
-                                                    moved = true
-                                                    longJob.cancel()
-                                                }
-                                                if (moved && rootBounds.width > 10f && rootBounds.height > 10f) {
-                                                    val dx = curRoot.x - lastRoot.x
-                                                    val dy = curRoot.y - lastRoot.y
-                                                    val dt = (change.uptimeMillis - lastTime).coerceAtLeast(1L)
-                                                    val next = CursorMotionMath.stepCursor(
-                                                        mode = settings.mode,
-                                                        settings = settings,
-                                                        currentTipX = tipInRoot.x - rootBounds.left,
-                                                        currentTipY = tipInRoot.y - rootBounds.top,
-                                                        downRawX = downRoot.x - rootBounds.left,
-                                                        downRawY = downRoot.y - rootBounds.top,
-                                                        curRawX = curRoot.x - rootBounds.left,
-                                                        curRawY = curRoot.y - rootBounds.top,
-                                                        dxPx = dx,
-                                                        dyPx = dy,
-                                                        dtMs = dt,
-                                                        density = density,
-                                                        boundsWidth = rootBounds.width,
-                                                        boundsHeight = rootBounds.height,
-                                                        anchorOffsetOnDragStart = isFirstDrag &&
-                                                            settings.mode != CursorMode.LAPTOP_TRACKPAD
-                                                    )
-                                                    tipInRoot = Offset(
-                                                        rootBounds.left + next.x,
-                                                        rootBounds.top + next.y
+                                    if (pressed.size >= 2) {
+                                        val midY = (pressed[0].position.y + pressed[1].position.y) * 0.5f
+                                        if (!twoFinger) {
+                                            twoFinger = true
+                                            holdJob.cancel()
+                                            armed = false
+                                            isHoldArmed = false
+                                            lastMidY = midY
+                                        } else {
+                                            val dy = midY - lastMidY
+                                            if (abs(dy) > 1f) {
+                                                scope.launch {
+                                                    listScrollState.scrollTo(
+                                                        (listScrollState.value - (dy * 1.4f).toInt())
+                                                            .coerceIn(0, listScrollState.maxValue)
                                                     )
                                                 }
-                                                fingerInRoot = curRoot
-                                                lastRoot = curRoot
-                                                lastTime = change.uptimeMillis
-                                                change.consume()
-                                            }
-                                            longJob.cancel()
-                                            isTouching = false
-                                            if (!moved && !longPressTriggered) {
-                                                fireClickAtTip(isLongPress = false)
+                                                lastAction = if (dy < 0f) "Scrolling down ↓" else "Scrolling up ↑"
+                                                lastMidY = midY
                                             }
                                         }
+                                        pressed.forEach { it.consume() }
+                                        continue
                                     }
+
+                                    if (twoFinger) {
+                                        pressed.forEach { it.consume() }
+                                        continue
+                                    }
+
+                                    val change = pressed.firstOrNull { it.id == down.id } ?: pressed.first()
+                                    if (change.changedToUp()) {
+                                        pointerDown = false
+                                        change.consume()
+                                        break
+                                    }
+                                    val curRoot = Offset(
+                                        arenaBounds.left + change.position.x,
+                                        arenaBounds.top + change.position.y
+                                    )
+                                    lastUpPos = curRoot
+                                    val totalDist = hypot(curRoot.x - downRoot.x, curRoot.y - downRoot.y)
+                                    val isFirstDrag = !moved && totalDist > slop
+                                    if (isFirstDrag) {
+                                        moved = true
+                                        holdJob.cancel()
+                                        armed = false
+                                        isHoldArmed = false
+                                    }
+                                    if (moved && arenaBounds.width > 10f && arenaBounds.height > 10f) {
+                                        val dx = curRoot.x - lastRoot.x
+                                        val dy = curRoot.y - lastRoot.y
+                                        val dt = (change.uptimeMillis - lastTime).coerceAtLeast(1L)
+                                        val next = CursorMotionMath.stepCursor(
+                                            mode = settings.mode,
+                                            settings = settings,
+                                            currentTipX = tipInRoot.x - arenaBounds.left,
+                                            currentTipY = tipInRoot.y - arenaBounds.top,
+                                            downRawX = downRoot.x - arenaBounds.left,
+                                            downRawY = downRoot.y - arenaBounds.top,
+                                            curRawX = curRoot.x - arenaBounds.left,
+                                            curRawY = curRoot.y - arenaBounds.top,
+                                            dxPx = dx,
+                                            dyPx = dy,
+                                            dtMs = dt,
+                                            density = density,
+                                            boundsWidth = arenaBounds.width,
+                                            boundsHeight = arenaBounds.height,
+                                            anchorOffsetOnDragStart = isFirstDrag
+                                        )
+                                        tipInRoot = Offset(
+                                            arenaBounds.left + next.x,
+                                            arenaBounds.top + next.y
+                                        )
+                                    }
+                                    fingerInRoot = curRoot
+                                    lastRoot = curRoot
+                                    lastTime = change.uptimeMillis
+                                    change.consume()
                                 }
-                        ) {
-                            Canvas(modifier = Modifier.fillMaxSize()) {
-                                drawTrackpadMicroGrid(
-                                    dotColor = Color(0xFF94A3B8).copy(alpha = 0.24f),
-                                    stepDp = 18f
-                                )
-                            }
-                            Text(
-                                text = stringResource(R.string.testpad_pad_label),
-                                style = MonoBadgeStyle,
-                                color = HeroTextSecondary.copy(alpha = 0.52f),
-                                modifier = Modifier
-                                    .align(Alignment.BottomCenter)
-                                    .padding(bottom = 10.dp)
-                            )
-                        }
 
-                        // Right-side vertical scroll slider strip
-                        if (settings.showScrollStrip) {
-                            Surface(
-                                modifier = Modifier
-                                    .width(34.dp)
-                                    .fillMaxHeight()
-                                    .pointerInput(Unit) {
-                                        detectVerticalDragGestures { change, dragAmount ->
-                                            change.consume()
-                                            scope.launch {
-                                                listScrollState.scrollTo(
-                                                    (listScrollState.value + (dragAmount * 2.2f).toInt())
-                                                        .coerceIn(0, listScrollState.maxValue)
-                                                )
-                                            }
-                                            lastAction = if (dragAmount > 0) "Scrolling down ↓" else "Scrolling up ↑"
-                                        }
-                                    }
-                                    .testTag("testpad_scroll_strip"),
-                                shape = RoundedCornerShape(14.dp),
-                                color = Color(0xFF1E2D4A),
-                                border = BorderStroke(1.dp, CobaltLight.copy(alpha = 0.35f))
-                            ) {
-                                Column(
-                                    modifier = Modifier.fillMaxSize(),
-                                    verticalArrangement = Arrangement.SpaceBetween,
-                                    horizontalAlignment = Alignment.CenterHorizontally
-                                ) {
-                                    Text(
-                                        text = "▲",
-                                        style = MonoBadgeStyle,
-                                        color = HeroTextSecondary,
-                                        modifier = Modifier.padding(top = 8.dp)
-                                    )
-                                    Text(
-                                        text = "⋮\n⋮",
-                                        style = MonoBadgeStyle,
-                                        color = MintActive
-                                    )
-                                    Text(
-                                        text = "▼",
-                                        style = MonoBadgeStyle,
-                                        color = HeroTextSecondary,
-                                        modifier = Modifier.padding(bottom = 8.dp)
-                                    )
+                                holdJob.cancel()
+                                isTouching = false
+                                isHoldArmed = false
+                                val finalDist = hypot(lastUpPos.x - downRoot.x, lastUpPos.y - downRoot.y)
+                                when {
+                                    twoFinger -> Unit
+                                    armed -> fireGestureAtTip(isLongPress = true)
+                                    !moved && finalDist <= tapSlop -> fireGestureAtTip(isLongPress = false)
                                 }
                             }
                         }
                     }
+            )
 
-                    // Action bar mirroring real overlay
-                    if (settings.showActionBar) {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(8.dp)
-                        ) {
-                            PadQuickButton(
-                                label = "CLICK",
-                                primary = true,
-                                testTag = "testpad_click_btn",
-                                onClick = { fireClickAtTip(isLongPress = false) },
-                                modifier = Modifier.weight(1.3f)
-                            )
-                            PadQuickButton(
-                                label = "HOLD",
-                                testTag = "testpad_hold_btn",
-                                onClick = { fireClickAtTip(isLongPress = true) },
-                                modifier = Modifier.weight(1f)
-                            )
-                            PadQuickButton(
-                                label = "CENTER",
-                                testTag = "testpad_center_btn",
-                                onClick = {
-                                    tipInRoot = Offset(
-                                        rootBounds.left + rootBounds.width * 0.5f,
-                                        rootBounds.top + rootBounds.height * 0.28f
-                                    )
-                                    lastAction = "Arrow centered"
-                                },
-                                modifier = Modifier.weight(1f)
+            // Floating laptop arrow drawn cleanly over the entire arena
+            if (tipInitialized) {
+                Canvas(modifier = Modifier.fillMaxSize()) {
+                    val localTip = Offset(tipInRoot.x - arenaBounds.left, tipInRoot.y - arenaBounds.top)
+                    val localFinger = Offset(fingerInRoot.x - arenaBounds.left, fingerInRoot.y - arenaBounds.top)
+
+                    if (isTouching && settings.showGuideLine) {
+                        val dist = hypot(localTip.x - localFinger.x, localTip.y - localFinger.y)
+                        if (dist > 16.dp.toPx()) {
+                            drawOffsetConnector(
+                                finger = localFinger,
+                                tip = localTip,
+                                lineColor = Color(settings.style.accentArgb).copy(alpha = 0.65f),
+                                fingerColor = MintActive
                             )
                         }
                     }
+
+                    if (isHoldArmed) {
+                        drawCircle(
+                            color = AmberOffset.copy(alpha = 0.25f),
+                            radius = 15.dp.toPx(),
+                            center = localTip
+                        )
+                        drawCircle(
+                            color = AmberOffset,
+                            radius = 13.dp.toPx(),
+                            center = localTip,
+                            style = Stroke(width = 2.6.dp.toPx())
+                        )
+                    }
+
+                    if (rippleAnim.value < 1f) {
+                        val localRipple = Offset(ripplePos.x - arenaBounds.left, ripplePos.y - arenaBounds.top)
+                        val color = if (rippleIsLong) AmberOffset else Color(settings.style.accentArgb)
+                        drawCircle(
+                            color = color.copy(alpha = (1f - rippleAnim.value) * 0.85f),
+                            radius = 4.dp.toPx() + (if (rippleIsLong) 34.dp.toPx() else 22.dp.toPx()) * rippleAnim.value,
+                            center = localRipple,
+                            style = Stroke(width = 2.6.dp.toPx() * (1f - rippleAnim.value * 0.5f))
+                        )
+                    }
+
+                    drawLaptopCursor(
+                        tip = localTip,
+                        sizePx = settings.cursorSizeDp.dp.toPx(),
+                        style = settings.style
+                    )
                 }
             }
         }
 
-        // Full-playground pass-through laptop arrow overlay
-        if (tipInitialized) {
-            Canvas(modifier = Modifier.fillMaxSize()) {
-                val localTip = Offset(tipInRoot.x - rootBounds.left, tipInRoot.y - rootBounds.top)
-                val localFinger = Offset(fingerInRoot.x - rootBounds.left, fingerInRoot.y - rootBounds.top)
-
-                if (isTouching && settings.showGuideLine) {
-                    val dist = hypot(localTip.x - localFinger.x, localTip.y - localFinger.y)
-                    if (dist > 16.dp.toPx()) {
-                        drawOffsetConnector(
-                            finger = localFinger,
-                            tip = localTip,
-                            lineColor = Color(settings.style.accentArgb).copy(alpha = 0.65f),
-                            fingerColor = MintActive
+        // Compact inline tuning steppers below arena (always directly tappable!)
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            InlineStepperPill(
+                label = "↑ GAP",
+                valueText = "+${settings.verticalOffsetDp.toInt()}dp",
+                onMinus = {
+                    onAdjustVerticalOffset(
+                        (settings.verticalOffsetDp - 12f).coerceIn(
+                            CursorSettings.MIN_VERTICAL_OFFSET_DP,
+                            CursorSettings.MAX_VERTICAL_OFFSET_DP
                         )
-                    }
-                }
-
-                if (rippleAnim.value < 1f) {
-                    val localRipple = Offset(ripplePos.x - rootBounds.left, ripplePos.y - rootBounds.top)
-                    val color = if (rippleIsLong) AmberOffset else Color(settings.style.accentArgb)
-                    drawCircle(
-                        color = color.copy(alpha = (1f - rippleAnim.value) * 0.85f),
-                        radius = 4.dp.toPx() + (if (rippleIsLong) 32.dp.toPx() else 22.dp.toPx()) * rippleAnim.value,
-                        center = localRipple,
-                        style = Stroke(width = 2.6.dp.toPx() * (1f - rippleAnim.value * 0.5f))
                     )
-                }
-
-                drawLaptopCursor(
-                    tip = localTip,
-                    sizePx = settings.cursorSizeDp.dp.toPx(),
-                    style = settings.style
-                )
-            }
+                },
+                onPlus = {
+                    onAdjustVerticalOffset(
+                        (settings.verticalOffsetDp + 12f).coerceIn(
+                            CursorSettings.MIN_VERTICAL_OFFSET_DP,
+                            CursorSettings.MAX_VERTICAL_OFFSET_DP
+                        )
+                    )
+                },
+                accent = MaterialTheme.colorScheme.tertiary,
+                modifier = Modifier.weight(1f)
+            )
+            InlineStepperPill(
+                label = "SIZE",
+                valueText = "${settings.cursorSizeDp.toInt()}dp",
+                onMinus = {
+                    onAdjustCursorSize(
+                        (settings.cursorSizeDp - 4f).coerceIn(
+                            CursorSettings.MIN_CURSOR_SIZE_DP,
+                            CursorSettings.MAX_CURSOR_SIZE_DP
+                        )
+                    )
+                },
+                onPlus = {
+                    onAdjustCursorSize(
+                        (settings.cursorSizeDp + 4f).coerceIn(
+                            CursorSettings.MIN_CURSOR_SIZE_DP,
+                            CursorSettings.MAX_CURSOR_SIZE_DP
+                        )
+                    )
+                },
+                accent = MaterialTheme.colorScheme.primary,
+                modifier = Modifier.weight(1f)
+            )
         }
     }
 }
@@ -829,8 +872,7 @@ fun TestPadScreen(
 private fun MiniTargetIcon(
     icon: ImageVector,
     hovered: Boolean,
-    onBounds: (Rect) -> Unit,
-    onDirectTap: () -> Unit
+    onBounds: (Rect) -> Unit
 ) {
     val bg by animateColorAsState(
         if (hovered) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceContainer,
@@ -838,9 +880,8 @@ private fun MiniTargetIcon(
     )
     Surface(
         modifier = Modifier
-            .size(36.dp)
-            .onGloballyPositioned { onBounds(it.boundsInRoot()) }
-            .clickable(onClick = onDirectTap),
+            .size(38.dp)
+            .onGloballyPositioned { onBounds(it.boundsInRoot()) },
         shape = CircleShape,
         color = bg,
         border = BorderStroke(
@@ -867,14 +908,12 @@ private fun ToggleTargetPill(
     hovered: Boolean,
     activeColor: Color,
     onBounds: (Rect) -> Unit,
-    onClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     Surface(
         modifier = modifier
-            .height(40.dp)
-            .onGloballyPositioned { onBounds(it.boundsInRoot()) }
-            .clickable(onClick = onClick),
+            .height(42.dp)
+            .onGloballyPositioned { onBounds(it.boundsInRoot()) },
         shape = RoundedCornerShape(12.dp),
         color = if (active) activeColor.copy(alpha = 0.22f) else MaterialTheme.colorScheme.surfaceContainer,
         border = BorderStroke(
@@ -966,36 +1005,6 @@ private fun InlineStepperPill(
                     modifier = Modifier.size(16.dp)
                 )
             }
-        }
-    }
-}
-
-@Composable
-private fun PadQuickButton(
-    label: String,
-    testTag: String,
-    onClick: () -> Unit,
-    modifier: Modifier = Modifier,
-    primary: Boolean = false
-) {
-    Surface(
-        modifier = modifier
-            .height(38.dp)
-            .clickable(onClick = onClick)
-            .testTag(testTag),
-        shape = RoundedCornerShape(12.dp),
-        color = if (primary) Color(0xFF2563EB) else Color(0xFF1E293B),
-        border = BorderStroke(
-            1.dp,
-            if (primary) Color(0xFF93C5FD) else Color(0xFF475569)
-        )
-    ) {
-        Box(contentAlignment = Alignment.Center) {
-            Text(
-                text = label,
-                style = MonoBadgeStyle,
-                color = HeroTextPrimary
-            )
         }
     }
 }

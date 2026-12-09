@@ -5,6 +5,7 @@ import android.accessibilityservice.GestureDescription
 import android.content.Intent
 import android.content.res.Configuration
 import android.graphics.Path
+import android.os.Build
 import android.view.accessibility.AccessibilityEvent
 import com.example.data.CursorPreferencesRepository
 import com.example.data.CursorRuntimeState
@@ -71,7 +72,6 @@ class CursorAccessibilityService : AccessibilityService() {
     }
 
     fun ensureOverlayAttached() {
-        // Release foreground service's fallback overlay if active so we never show duplicates.
         CursorForegroundService.releaseFallbackOverlay()
         if (overlayController == null) {
             overlayController = CursorOverlayController(
@@ -92,12 +92,19 @@ class CursorAccessibilityService : AccessibilityService() {
         dispatchSingleStroke(stroke, onFinished)
     }
 
+    /**
+     * Dispatches a 720ms stationary press to reliably select text in Notes/Chrome/apps
+     * and trigger context menus across Android OEMs.
+     */
     fun dispatchLongPress(x: Float, y: Float, onFinished: () -> Unit = {}) {
         val path = Path().apply { moveTo(x, y) }
-        val stroke = GestureDescription.StrokeDescription(path, 0L, 620L)
+        val stroke = GestureDescription.StrokeDescription(path, 0L, 720L)
         dispatchSingleStroke(stroke, onFinished)
     }
 
+    /**
+     * Smooth drag/scroll gesture from ([startX], [startY]) to ([endX], [endY]).
+     */
     fun dispatchSwipe(
         startX: Float,
         startY: Float,
@@ -110,9 +117,57 @@ class CursorAccessibilityService : AccessibilityService() {
             moveTo(startX, startY)
             lineTo(endX, endY)
         }
-        val safeDuration = durationMs.coerceIn(40L, 1200L)
+        val safeDuration = durationMs.coerceIn(60L, 1200L)
         val stroke = GestureDescription.StrokeDescription(path, 0L, safeDuration)
         dispatchSingleStroke(stroke, onFinished)
+    }
+
+    /**
+     * Grabs an item (text-selection handle, slider thumb, or icon) and smoothly drags it
+     * to the target coordinates using a continued stroke on Android 8+.
+     */
+    fun dispatchDrag(
+        startX: Float,
+        startY: Float,
+        endX: Float,
+        endY: Float,
+        holdBeforeMoveMs: Long = 0L,
+        dragDurationMs: Long = 380L,
+        onFinished: () -> Unit = {}
+    ) {
+        if (holdBeforeMoveMs > 0L && Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            val holdPath = Path().apply { moveTo(startX, startY) }
+            val holdStroke = GestureDescription.StrokeDescription(holdPath, 0L, holdBeforeMoveMs, true)
+            val holdGesture = GestureDescription.Builder().addStroke(holdStroke).build()
+            val started = runCatching {
+                dispatchGesture(
+                    holdGesture,
+                    object : GestureResultCallback() {
+                        override fun onCompleted(gestureDescription: GestureDescription?) {
+                            val movePath = Path().apply {
+                                moveTo(startX, startY)
+                                lineTo(endX, endY)
+                            }
+                            val moveStroke = holdStroke.continueStroke(
+                                movePath,
+                                0L,
+                                dragDurationMs.coerceIn(120L, 900L),
+                                false
+                            )
+                            dispatchSingleStroke(moveStroke, onFinished)
+                        }
+
+                        override fun onCancelled(gestureDescription: GestureDescription?) {
+                            onFinished()
+                        }
+                    },
+                    null
+                )
+            }.getOrDefault(false)
+            if (!started) onFinished()
+        } else {
+            dispatchSwipe(startX, startY, endX, endY, dragDurationMs, onFinished)
+        }
     }
 
     fun performBackAction() {
@@ -154,7 +209,6 @@ class CursorAccessibilityService : AccessibilityService() {
             instance = null
         }
         CursorRuntimeState.setAccessibilityConnected(false)
-        // If user still wants cursor ON and has SYSTEM_ALERT_WINDOW, restore fallback overlay.
         if (CursorPreferencesRepository.getInstance(this).settingsFlow.value.isCursorEnabled) {
             CursorForegroundService.syncFallbackOverlayIfNeeded()
         }
